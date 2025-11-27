@@ -22,7 +22,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir gdown
 
 # Descargar el modelo preentrenado desde Google Drive (~500MB)
-RUN gdown --fuzzy "https://drive.google.com/file/d/1v-_hjMxFlg23b3zIyoAEIllNpLJOR5s/view?usp=drive_link" -O horse_human_classifier.h5
+RUN gdown --fuzzy "https://drive.google.com/file/d/1v-_hjMxFlg23b3zI-yoAEIllNpLJOR5s/view?usp=drive_link" -O horse_human_classifier.h5
 
 # Copiar el resto del código
 COPY . .
