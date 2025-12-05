@@ -4,7 +4,6 @@ from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.responses import JSONResponse
 from PIL import Image
 import tensorflow as tf
-from tensorflow import keras
 import io
 
 # Configurar TensorFlow para usar menos memoria
@@ -18,21 +17,32 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Variable global para el modelo
-model = None
+# Variables globales para el intérprete TFLite
+interpreter = None
+input_details = None
+output_details = None
 
 def load_model():
-    """Cargar el modelo entrenado"""
-    global model
-    model_path = "horse_human_classifier.h5"
+    """Cargar el modelo TFLite"""
+    global interpreter, input_details, output_details
+    model_path = "horse_human_classifier.tflite"
     
     if not os.path.exists(model_path):
         raise FileNotFoundError(f"Modelo no encontrado en {model_path}")
     
     try:
-        model = keras.models.load_model(model_path)
-        print("✓ Modelo cargado exitosamente")
-        return model
+        # Cargar el intérprete TFLite
+        interpreter = tf.lite.Interpreter(model_path=model_path)
+        interpreter.allocate_tensors()
+        
+        # Obtener detalles de entrada y salida
+        input_details = interpreter.get_input_details()
+        output_details = interpreter.get_output_details()
+        
+        print("✓ Modelo TFLite cargado exitosamente")
+        print(f"  Input shape: {input_details[0]['shape']}")
+        print(f"  Output shape: {output_details[0]['shape']}")
+        return interpreter
     except Exception as e:
         print(f"✗ Error al cargar el modelo: {e}")
         raise e
@@ -89,7 +99,8 @@ async def root():
     return {
         "message": "Horse vs Human Classifier API",
         "status": "active",
-        "model_loaded": model is not None,
+        "model_loaded": interpreter is not None,
+        "model_type": "TensorFlow Lite",
         "endpoints": {
             "predict": "/predict - POST con imagen",
             "health": "/health - GET para verificar estado"
@@ -101,7 +112,8 @@ async def health_check():
     """Health check endpoint"""
     return {
         "status": "healthy",
-        "model_loaded": model is not None,
+        "model_loaded": interpreter is not None,
+        "model_type": "TensorFlow Lite",
         "tensorflow_version": tf.__version__
     }
 
@@ -118,7 +130,7 @@ async def predict_image(file: UploadFile = File(...)):
     """
     
     # Verificar que el modelo esté cargado
-    if model is None:
+    if interpreter is None:
         raise HTTPException(status_code=500, detail="Modelo no cargado")
     
     # Verificar que sea una imagen
@@ -133,8 +145,10 @@ async def predict_image(file: UploadFile = File(...)):
         # Preprocesar la imagen
         processed_image = preprocess_image(image)
         
-        # Hacer predicción
-        prediction = model.predict(processed_image)
+        # Hacer predicción con TFLite
+        interpreter.set_tensor(input_details[0]['index'], processed_image)
+        interpreter.invoke()
+        prediction = interpreter.get_tensor(output_details[0]['index'])
         
         # Extraer resultados
         probabilities = prediction[0].tolist()
